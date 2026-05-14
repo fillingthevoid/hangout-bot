@@ -1,5 +1,5 @@
 import { Client, Events, GatewayIntentBits, Partials } from "discord.js";
-import { env } from "./config/env.js";
+import { env, loadedConfigPath } from "./config/env.js";
 import { logger } from "./config/logger.js";
 import { onReady } from "./events/ready.js";
 import { onInteractionCreate } from "./events/interactionCreate.js";
@@ -9,6 +9,10 @@ const client = new Client({
   intents: [GatewayIntentBits.Guilds],
   partials: [Partials.Channel],
 });
+
+if (loadedConfigPath) {
+  logger.info({ loadedConfigPath }, "Loaded secrets from JSON config (env vars still override when set)");
+}
 
 client.once(Events.ClientReady, async (c) => {
   await onReady(c);
