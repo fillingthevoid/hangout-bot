@@ -1,0 +1,113 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum WeeklyHangoutPromptStatus {
+  OPEN
+  CLOSED_YES
+  CLOSED_NO
+}
+
+enum HangoutVoteChoice {
+  YES
+  NO
+}
+
+enum TieBreakPreference {
+  YES
+  NO
+}
+
+model HangoutGuildConfig {
+  id        String   @id @default(cuid())
+  guildId   String   @unique
+  channelId String
+
+  /// IANA timezone, e.g. "America/New_York"
+  timezone String
+
+  /// Luxon: 1 = Monday ... 7 = Sunday
+  weekday Int
+  hour    Int
+  minute  Int
+
+  /// If set, only members with this role can vote (and are mentioned in reminders)
+  voterRoleId String?
+
+  /// Hours after the poll opens when voting automatically closes and results finalize
+  voteWindowHours Int @default(72)
+
+  /// If there are still zero votes after this many hours, send one reminder ping
+  noVotesReminderAfterHours Int @default(24)
+
+  /// Optional: second zero-vote reminder offset (hours after poll opens). If null, a default offset is derived from the vote window.
+  secondNoVotesReminderAfterHours Int?
+
+  /// When yesCount == noCount at close, pick this side
+  tieBreaksAs TieBreakPreference @default(NO)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  prompts WeeklyHangoutPrompt[]
+}
+
+model WeeklyHangoutPrompt {
+  id        String @id @default(cuid())
+  guildId   String
+  channelId String
+  messageId String
+
+  /// e.g. "2026-W19" (ISO week date)
+  weekKey String
+
+  status WeeklyHangoutPromptStatus @default(OPEN)
+
+  voteClosesAt DateTime
+
+  /// When we sent the "nobody voted yet" reminder (at most once)
+  noVotesReminderSentAt DateTime?
+
+  /// Optional second nudge if turnout is still zero
+  noVotesSecondReminderSentAt DateTime?
+
+  votes WeeklyHangoutVote[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  config HangoutGuildConfig @relation(fields: [guildId], references: [guildId], onDelete: Cascade)
+
+  @@unique([guildId, weekKey])
+  @@index([guildId, status])
+  @@index([status, voteClosesAt])
+}
+
+model WeeklyHangoutVote {
+  id       String @id @default(cuid())
+  promptId String
+  userId   String
+
+  choice HangoutVoteChoice
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  prompt WeeklyHangoutPrompt @relation(fields: [promptId], references: [id], onDelete: Cascade)
+
+  @@unique([promptId, userId])
+  @@index([promptId])
+}
+
+model HangoutGuildState {
+  guildId String @id
+
+  lastInPersonHangoutAt DateTime?
+
+  updatedAt DateTime @updatedAt
+}
